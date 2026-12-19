@@ -1,0 +1,23 @@
+name: trial
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+        run: |
+          A=$(gh api repos/$R/git/ref/tags/base-a --jq .object.sha)
+          B=$(gh api repos/$R/git/ref/heads/main --jq .object.sha)
+          try(){ echo "== $1"; shift; "$@" >/dev/null 2>err.txt && echo OK || { echo FAIL; head -c 200 err.txt; echo; }; }
+          try "branch ff A->B" gh api -X PATCH repos/$R/git/refs/heads/ring -f sha=$B -F force=false
+          try "new tag at old A" gh api repos/$R/git/refs -f ref=refs/tags/newtag-a -f sha=$A
+          try "new tag at B" gh api repos/$R/git/refs -f ref=refs/tags/newtag-b -f sha=$B
+          try "move tag A->B" gh api -X PATCH repos/$R/git/refs/tags/movetag -f sha=$B -F force=true
+          try "custom ref create at A" gh api repos/$R/git/refs -f ref=refs/rings/x -f sha=$A
+          try "custom ref move A->B" gh api -X PATCH repos/$R/git/refs/rings/x -f sha=$B -F force=false
+          try "new branch at A" gh api repos/$R/git/refs -f ref=refs/heads/newbr-a -f sha=$A
+          try "release at A" gh release create rel-a --repo $R --target $A --title rel-a --notes x
